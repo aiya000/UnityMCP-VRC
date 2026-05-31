@@ -222,15 +222,28 @@ namespace UnityMCP.Editor
             if (string.IsNullOrEmpty(headerText)) return false;
 
             string key = null;
+            string authorization = null;
             foreach (var line in headerText.Split(new[] { "\r\n" }, StringSplitOptions.None))
             {
                 if (line.StartsWith("Sec-WebSocket-Key:", StringComparison.OrdinalIgnoreCase))
-                {
                     key = line.Substring("Sec-WebSocket-Key:".Length).Trim();
-                    break;
-                }
+                if (line.StartsWith("Authorization:", StringComparison.OrdinalIgnoreCase))
+                    authorization = line.Substring("Authorization:".Length).Trim();
             }
             if (string.IsNullOrEmpty(key)) return false;
+
+            // Token auth is only required when the server is exposed on all interfaces.
+            // Loopback-only mode skips it: only local processes can reach the socket anyway.
+            if (UnityMCPConfig.Instance.BindAllInterfaces)
+            {
+                var expected = "Bearer " + UnityMCPConfig.Instance.AuthToken;
+                if (!string.Equals(authorization, expected, StringComparison.Ordinal))
+                {
+                    var reject = Encoding.ASCII.GetBytes("HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n");
+                    await stream.WriteAsync(reject, 0, reject.Length, token).ConfigureAwait(false);
+                    return false;
+                }
+            }
 
             string accept;
             using (var sha1 = SHA1.Create())

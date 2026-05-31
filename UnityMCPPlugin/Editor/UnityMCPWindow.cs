@@ -49,6 +49,8 @@ namespace UnityMCP.Editor
                 EditorGUILayout.Space(5);
                 DrawAddress();
                 EditorGUILayout.Space(5);
+                DrawSettings();
+                EditorGUILayout.Space(5);
                 DrawLastRequest();
                 EditorGUILayout.Space(5);
                 DrawEditorState();
@@ -123,6 +125,49 @@ namespace UnityMCP.Editor
             EditorGUILayout.SelectableLabel(
                 UnityMCPConnection.ServerUri.ToString(), EditorStyles.textField, GUILayout.Height(20));
             EditorGUILayout.EndHorizontal();
+        }
+
+        private static void DrawSettings()
+        {
+            var cfg = UnityMCPConfig.Instance;
+
+            EditorGUILayout.LabelField("Settings", EditorStyles.boldLabel);
+
+            bool newBindAll = EditorGUILayout.ToggleLeft("Bind all network interfaces", cfg.BindAllInterfaces);
+            if (newBindAll != cfg.BindAllInterfaces)
+            {
+                cfg.BindAllInterfaces = newBindAll;
+                cfg.Save();
+                UnityMCPConnection.RetryConnection();
+            }
+
+            if (!cfg.BindAllInterfaces)
+            {
+                EditorGUILayout.BeginHorizontal(EditorStyles.helpBox);
+                EditorGUILayout.LabelField("Bind Address:", GUILayout.Width(110));
+                string newAddr = EditorGUILayout.DelayedTextField(cfg.BindAddress);
+                if (newAddr != cfg.BindAddress)
+                {
+                    cfg.BindAddress = newAddr;
+                    cfg.Save();
+                    UnityMCPConnection.RetryConnection();
+                }
+                EditorGUILayout.EndHorizontal();
+            }
+            else
+            {
+                EditorGUILayout.BeginHorizontal(EditorStyles.helpBox);
+                EditorGUILayout.LabelField("Auth Token:", GUILayout.Width(110));
+                EditorGUILayout.SelectableLabel(cfg.AuthToken, EditorStyles.textField, GUILayout.Height(20));
+                if (GUILayout.Button("Copy", GUILayout.Width(50)))
+                    GUIUtility.systemCopyBuffer = cfg.AuthToken;
+                if (GUILayout.Button("Regenerate", GUILayout.Width(90)))
+                {
+                    cfg.RegenerateToken();
+                    UnityMCPConnection.RetryConnection();
+                }
+                EditorGUILayout.EndHorizontal();
+            }
         }
 
         // Confirms the link is actually doing work, not just idle-connected.

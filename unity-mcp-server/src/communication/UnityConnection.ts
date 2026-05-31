@@ -46,14 +46,20 @@ export class UnityConnection {
   private readonly connectWaitMs = 20_000;
 
   constructor(port: number = 8080) {
-    this.url = `ws://localhost:${port}`;
+    const host = process.env.UNITY_WS_HOST ?? "localhost";
+    this.url = `ws://${host}:${port}`;
     this.connect();
   }
 
   private connect(): void {
     if (this.shuttingDown) return;
 
-    const ws = new WebSocket(this.url);
+    const token = process.env.UNITY_AUTH_TOKEN;
+    const options = token
+      ? { headers: { Authorization: `Bearer ${token}` } }
+      : undefined;
+
+    const ws = new WebSocket(this.url, options);
     this.ws = ws;
 
     ws.on("open", () => {

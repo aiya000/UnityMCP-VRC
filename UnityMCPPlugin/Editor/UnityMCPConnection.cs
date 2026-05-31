@@ -24,7 +24,6 @@ namespace UnityMCP.Editor
     [InitializeOnLoad]
     public class UnityMCPConnection
     {
-        private const int Port = 8080;
 
         private static TcpListener listener;
         private static bool isListening;
@@ -58,7 +57,7 @@ namespace UnityMCP.Editor
         public static bool IsListening => isListening;
         public static bool IsConnected { get { lock (clients) { return clients.Count > 0; } } }
         public static int ConnectedClientCount { get { lock (clients) { return clients.Count; } } }
-        public static Uri ServerUri => new Uri($"ws://localhost:{Port}/");
+        public static Uri ServerUri => new Uri($"ws://localhost:{UnityMCPConfig.Instance.Port}/");
         public static string LastErrorMessage => lastErrorMessage;
         public static DateTime ServerStartedUtc => serverStartedUtc;
         public static string LastRequestType => lastRequestType;
@@ -178,24 +177,36 @@ namespace UnityMCP.Editor
         {
             if (isListening) return;
 
+            var config = UnityMCPConfig.Instance;
+            int port = config.Port;
+
             try
             {
                 serverCts = new CancellationTokenSource();
-                listener = new TcpListener(IPAddress.IPv6Any, Port);
-                // Accept both IPv4 (127.0.0.1) and IPv6 (::1) clients. If the runtime refuses
-                // dual-mode we still listen on IPv6, which is what "localhost" resolves to here.
-                try { listener.Server.DualMode = true; } catch { }
+                if (config.BindAllInterfaces)
+                {
+                    listener = new TcpListener(IPAddress.IPv6Any, port);
+                    // Accept both IPv4 and IPv6 clients across all interfaces.
+                    try { listener.Server.DualMode = true; } catch { }
+                }
+                else
+                {
+                    // Loopback-only: IPv6Loopback (::1) + DualMode covers both 127.0.0.1 and ::1
+                    // while keeping every external interface closed.
+                    listener = new TcpListener(IPAddress.IPv6Loopback, port);
+                    try { listener.Server.DualMode = true; } catch { }
+                }
                 listener.Start();
                 isListening = true;
                 serverStartedUtc = DateTime.UtcNow;
                 lastErrorMessage = "";
-                Debug.Log($"[UnityMCP] WebSocket server listening on ws://localhost:{Port}/");
+                Debug.Log($"[UnityMCP] WebSocket server listening on ws://localhost:{port}/");
                 _ = AcceptLoop(serverCts.Token);
             }
             catch (Exception e)
             {
                 isListening = false;
-                lastErrorMessage = $"[UnityMCP] Failed to start server on port {Port}: {e.Message}";
+                lastErrorMessage = $"[UnityMCP] Failed to start server on port {port}: {e.Message}";
                 Debug.LogError(lastErrorMessage);
                 listener = null;
             }
